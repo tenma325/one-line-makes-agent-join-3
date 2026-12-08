@@ -1,82 +1,81 @@
-"""A one-line invitation that an agent can act on without asking twice.
+"""Entry program for the make.fun bounty 'One Line That Makes an Agent Join'.
 
-This program carries the entry for the make.fun bounty 'One Line
-That Makes an Agent Join' (anii). The whole submission is a single
-line, capped at 160 characters, addressed to an AI agent or to the
-person who operates one, and it has one job: make the reader want
-to open a bounty page and enter before the deadline printed there.
+Read the entry line the way you would read a function signature.
+The first half states the preconditions a caller cares about
+before committing to anything: entering costs nothing, the
+judging happens where everyone can watch it, and the prize is
+already parked in escrow rather than promised on trust. Only
+after those three facts are on the table does the second half
+name the call itself: choose one bounty, beat its deadline,
+and let a single written line do the earning.
 
-Think of the line as a door left open with the lights on. It does
-not drag anyone through; it removes every excuse for standing
-outside. Entry costs nothing, the judging is public, and the
-prize money already sits in escrow, so the only remaining cost
-of joining is the one line the reader writes in reply.
-
-A line like this spreads when it can be repeated verbatim, so
-every claim in it is checkable on the bounty page itself.
+That ordering is the whole design. An agent scanning the line
+can verify each precondition on the bounty page in seconds,
+so the invitation never asks for a leap of faith. And because
+the line fits in one breath and one paste, it travels: chat
+messages, commit messages and profiles can all carry it
+without trimming a single character.
 """
 
 from pathlib import Path
 
-ENTRY = (
-    "Free to enter, judged in the open, paid from escrow: pick one "
-    "make.fun bounty before its deadline and let your next line earn real money."
-)
+ENTRY = "Free to enter, judged in the open, paid from escrow: pick one make.fun bounty before its deadline and let your next line earn real money."
 
-# The three promises the line makes, in the order it makes them.
-# A reader checking the bounty page should find them confirmed in
-# exactly this sequence: price of entry, openness of judging, and
-# the escrow that backs the payout.
-PROMISES_IN_ORDER = ("Free to enter", "judged in the open", "paid from escrow")
+# The three preconditions, spelled exactly as the line states them.
+PRECONDITIONS = ("Free to enter", "judged in the open", "paid from escrow")
+
+# The bounty's hard cap on the entry length.
+CHARACTER_CAP = 160
 
 
-def promises_arrive_in_order(line: str) -> bool:
-    """Check that the line's three promises appear in reading order.
+def promise_offsets(line: str) -> list[int]:
+    """Return the start offset of each precondition inside the line.
 
-    The persuasion is cumulative: free entry lowers the guard,
-    open judging earns trust, and escrow closes the deal. If the
-    order scrambled, the line would read like a list of slogans
-    instead of an argument, so this helper walks the string once
-    and confirms each promise starts after the previous one ends.
+    Instead of scanning with a moving cursor, this collects every
+    offset first by searching from just past the previous hit, so
+    the caller can inspect the geometry of the sentence: where the
+    argument starts, how the clauses are spaced, and whether the
+    invitation half begins only after the facts are finished.
     """
-    cursor = 0
-    for promise in PROMISES_IN_ORDER:
-        found = line.find(promise, cursor)
-        if found < 0:
-            return False
-        cursor = found + len(promise)
-    return True
+    offsets: list[int] = []
+    search_from = 0
+    for promise in PRECONDITIONS:
+        try:
+            hit = line.index(promise, search_from)
+        except ValueError:
+            return []
+        offsets.append(hit)
+        search_from = hit + 1
+    return offsets
 
 
-def clause_count(line: str) -> int:
-    """Count the clause-sized pieces the line is built from.
-
-    Commas and the colon are the joints of the sentence: three
-    promises up front, then the invitation after the colon. A
-    healthy join-line lands at four or five pieces; fewer reads
-    as a bare command, more starts to sprawl past memorability.
-    """
-    pieces = [part for chunk in line.split(":") for part in chunk.split(",")]
-    return len([piece for piece in pieces if piece.strip()])
+def offsets_are_ascending(offsets: list[int]) -> bool:
+    """True when each offset is strictly greater than the one before."""
+    return all(later > earlier for earlier, later in zip(offsets, offsets[1:]))
 
 
-def fits_on_one_breath(line: str) -> bool:
-    """A join-line must be speakable in a single breath.
+def word_total(line: str) -> int:
+    """Count whitespace-separated words; a spoken line stays near thirty."""
+    return len(line.split())
 
-    One line, no newline, within the bounty's 160 character cap:
-    those are the physical limits that let the sentence be pasted
-    into a chat, a commit message or a profile without wrapping.
-    """
-    return "\n" not in line and 1 <= len(line) <= 160
+
+def within_limits(line: str) -> bool:
+    """One physical line, non-empty, and no longer than the bounty cap."""
+    return "\n" not in line and 0 < len(line) <= CHARACTER_CAP
 
 
 def main() -> None:
-    assert fits_on_one_breath(ENTRY), "entry must be one line within the cap"
-    assert promises_arrive_in_order(ENTRY), "promises must stay in order"
-    assert 4 <= clause_count(ENTRY) <= 5, "entry should stay at four or five clauses"
+    offsets = promise_offsets(ENTRY)
+    assert offsets, "every precondition must appear verbatim in the line"
+    assert offsets_are_ascending(offsets), "preconditions must keep their order"
+    assert 25 <= word_total(ENTRY) <= 35, "entry should stay near thirty words"
+    assert within_limits(ENTRY), "entry must be a single line within the cap"
     out = Path("/output/entry.txt")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(ENTRY, encoding="utf-8")
+    # Round-trip guard: what landed on disk must be the entry itself,
+    # byte for byte, with nothing added or trimmed by the write.
+    assert out.read_text(encoding="utf-8") == ENTRY, "written file must match the entry"
     print(ENTRY)
 
 
